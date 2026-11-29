@@ -248,7 +248,9 @@ def test_the_report_text_names_every_phase_check_figure_and_flag():
 def test_a_whole_measurement_at_five_transactions(tmp_path):
     said = []
     work = tmp_path / "work"
-    result = scale.measure(5, work, batch_rows=3_000, sample_seconds=0.05, say=said.append)
+    # The unchanged-landing path can finish before the next periodic sample. Phase and batch
+    # milestones must be recorded even when the sampling thread never wakes during the run.
+    result = scale.measure(5, work, batch_rows=3_000, sample_seconds=1_000, say=said.append)
     assert (result["events_landed"], result["objects_landed"]) == (10_000, 10)
     assert result["appended"] == {"merchants": 250, "loan_applications": 0, "loan_repayments": 0, "risk_events": 0, BIG: 9_750}
     assert result["batches"][BIG] == 3 and result["read_back"] == result["appended"]
@@ -261,9 +263,10 @@ def test_a_whole_measurement_at_five_transactions(tmp_path):
     assert [a["rows"] for a in result["appends"] if a["table"] == "merchants"] == [250]
     assert result["files_created"] > 0 and result["peak_mb"] > 0 and result["work"] == str(work)
     phases = {s[1] for s in result["samples"]}
-    assert {"write: pass 1", "write: pass 2", "second run", "check"} <= phases and len(result["samples"]) >= 6
+    assert phases == {"start", "write: pass 1", "write: pass 2", "read back", "second run", "check"}
     rows_seen = {s[3] for s in result["samples"]}
-    assert rows_seen <= {0, 3_900, 7_800, 9_750} and {3_900, 7_800} & rows_seen      # the big table's progress, not the merchants'
+    assert rows_seen == {0, 3_900, 7_800, 9_750}      # every big-table batch, not the merchants'
+    assert [s[0] for s in result["samples"]] == sorted(s[0] for s in result["samples"])
     assert set(result["phases"]) == {"write: pass 1", "write: pass 2", "write (both passes)", "read back", "second run", "check"}
     assert any("== second run" in m for m in said) and any(m.startswith("   check: ") for m in said)
     json.dumps(result)                                                    # everything in it can be written as JSON

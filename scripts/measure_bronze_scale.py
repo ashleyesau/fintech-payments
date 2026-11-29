@@ -7,7 +7,8 @@ A 1,000-merchant year is about 11M events, which the real bucket cannot take wit
 the same code over bronze.run.run on a local warehouse and a generated landing (tests/bronze_synth.py LazyLanding:
 5,500 transactions of 2,000 changes, 11,000 objects by default, built on demand, nothing on disk). It makes the
 write, a second run, and the landed-against-Bronze half of bronze.replay.check (no database), each with its time and
-the process's memory sampled every few seconds, and the seconds of every Table.append (the commit).
+the process's memory sampled every few seconds, at phase transitions and after each large-table batch, and the
+seconds of every Table.append (the commit).
 
 HARD checks (the script exits 1 if one fails): every count is what the landing holds and what is read back; the
 second run creates no snapshot, writes no marker and changes no file, catalog byte or bucket object; the check finds
@@ -92,29 +93,36 @@ def current_memory_bytes() -> int:
 # ---------------------------------------------------------------------------
 
 class Sampler:
-    """Records (seconds, phase, memory in bytes, rows of the big table appended so far) every `interval` seconds."""
+    """Records (seconds, phase, memory in bytes, rows appended) periodically and at explicit milestones."""
 
     def __init__(self, interval: float) -> None:
         self.interval, self.phase, self.rows_done, self.samples = interval, "start", 0, []
         self._stop, self._started = threading.Event(), time.monotonic()
+        self._lock = threading.Lock()
         self._thread = threading.Thread(target=self._loop, daemon=True)
 
-    def _take(self) -> None:
-        self.samples.append((round(time.monotonic() - self._started, 2), self.phase, current_memory_bytes(), self.rows_done))
+    def sample(self, *, phase: Optional[str] = None, rows_done: Optional[int] = None) -> None:
+        """Update the label/progress, if supplied, and take a sample atomically with the periodic sampler."""
+        with self._lock:
+            if phase is not None:
+                self.phase = phase
+            if rows_done is not None:
+                self.rows_done = rows_done
+            self.samples.append((round(time.monotonic() - self._started, 2), self.phase, current_memory_bytes(), self.rows_done))
 
     def _loop(self) -> None:
         while not self._stop.wait(self.interval):
-            self._take()
+            self.sample()
 
     def __enter__(self) -> "Sampler":
-        self._take()
+        self.sample()
         self._thread.start()
         return self
 
     def __exit__(self, *exc) -> None:
         self._stop.set()
         self._thread.join()
-        self._take()
+        self.sample()
 
 
 def _tree(directory: Path) -> dict:
@@ -165,14 +173,14 @@ def measure(transactions: int, work: Path, *, batch_rows: int = 100_000, sample_
             def progress(done: int, total: int) -> None:
                 if done == total and not pass_one_end:
                     pass_one_end.append(time.monotonic())
-                    sampler.phase = "write: pass 2"
+                    sampler.sample(phase="write: pass 2")
 
             def on_batch(batch) -> None:
                 if batch.table == BIG_TABLE:
-                    sampler.rows_done = batch.rows_done
+                    sampler.sample(rows_done=batch.rows_done)
 
             say("== write")
-            sampler.phase = "write: pass 1"
+            sampler.sample(phase="write: pass 1")
             first = run(reader, catalog, store, catalog_file=catalog_file, warehouse=warehouse, source_db=SOURCE_DB,
                         write=True, batch_rows=batch_rows, progress=progress, on_batch=on_batch)
             facts["phases"]["write: pass 1"] = {"seconds": round(pass_one_end[0] - write_started, 1),
@@ -186,7 +194,7 @@ def measure(transactions: int, work: Path, *, batch_rows: int = 100_000, sample_
             facts["marker_written"] = first.marker.written is not None
             facts["files_created"] = len(_tree(warehouse_dir))
 
-            sampler.phase = "read back"
+            sampler.sample(phase="read back")
             started = time.monotonic()
             facts["read_back"] = {name: catalog.load_table(f"{NAMESPACE}.{name}").scan(selected_fields=("commit_lsn",))
                                   .to_arrow().num_rows for name in TABLE_ORDER}
@@ -195,7 +203,7 @@ def measure(transactions: int, work: Path, *, batch_rows: int = 100_000, sample_
             before = (_tree(warehouse_dir), _snapshots(catalog), hashlib.sha256(catalog_file.read_bytes()).hexdigest(),
                       dict(store.objects))
             say("== second run")
-            sampler.phase = "second run"
+            sampler.sample(phase="second run")
             started = time.monotonic()
             second = run(reader, catalog, store, catalog_file=catalog_file, warehouse=warehouse, source_db=SOURCE_DB,
                          write=True, batch_rows=batch_rows)
@@ -210,7 +218,7 @@ def measure(transactions: int, work: Path, *, batch_rows: int = 100_000, sample_
                                       (a == b for a, b in zip(before, after))))}
 
             say("== replay check, landed against Bronze (no database)")
-            sampler.phase = "check"
+            sampler.sample(phase="check")
             started = time.monotonic()
             report = check(catalog, reader, None, source_db=SOURCE_DB, say=lambda m: say(f"   {m}"))
             phase_end("check", started)

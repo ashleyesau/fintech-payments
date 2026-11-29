@@ -92,19 +92,26 @@ def current_memory_bytes() -> int:
 # ---------------------------------------------------------------------------
 
 class Sampler:
-    """Records (seconds, phase, memory in bytes, rows of the big table appended so far) every `interval` seconds."""
+    """Records elapsed time, phase, RSS and rows appended periodically and at phase starts."""
 
     def __init__(self, interval: float) -> None:
         self.interval, self.phase, self.rows_done, self.samples = interval, "start", 0, []
         self._stop, self._started = threading.Event(), time.monotonic()
+        self._lock = threading.Lock()
         self._thread = threading.Thread(target=self._loop, daemon=True)
 
     def _take(self) -> None:
         self.samples.append((round(time.monotonic() - self._started, 2), self.phase, current_memory_bytes(), self.rows_done))
 
+    def start_phase(self, phase: str) -> None:
+        with self._lock:
+            self.phase = phase
+            self._take()
+
     def _loop(self) -> None:
         while not self._stop.wait(self.interval):
-            self._take()
+            with self._lock:
+                self._take()
 
     def __enter__(self) -> "Sampler":
         self._take()
@@ -165,14 +172,14 @@ def measure(transactions: int, work: Path, *, batch_rows: int = 100_000, sample_
             def progress(done: int, total: int) -> None:
                 if done == total and not pass_one_end:
                     pass_one_end.append(time.monotonic())
-                    sampler.phase = "write: pass 2"
+                    sampler.start_phase("write: pass 2")
 
             def on_batch(batch) -> None:
                 if batch.table == BIG_TABLE:
                     sampler.rows_done = batch.rows_done
 
             say("== write")
-            sampler.phase = "write: pass 1"
+            sampler.start_phase("write: pass 1")
             first = run(reader, catalog, store, catalog_file=catalog_file, warehouse=warehouse, source_db=SOURCE_DB,
                         write=True, batch_rows=batch_rows, progress=progress, on_batch=on_batch)
             facts["phases"]["write: pass 1"] = {"seconds": round(pass_one_end[0] - write_started, 1),
@@ -186,7 +193,7 @@ def measure(transactions: int, work: Path, *, batch_rows: int = 100_000, sample_
             facts["marker_written"] = first.marker.written is not None
             facts["files_created"] = len(_tree(warehouse_dir))
 
-            sampler.phase = "read back"
+            sampler.start_phase("read back")
             started = time.monotonic()
             facts["read_back"] = {name: catalog.load_table(f"{NAMESPACE}.{name}").scan(selected_fields=("commit_lsn",))
                                   .to_arrow().num_rows for name in TABLE_ORDER}
@@ -195,7 +202,7 @@ def measure(transactions: int, work: Path, *, batch_rows: int = 100_000, sample_
             before = (_tree(warehouse_dir), _snapshots(catalog), hashlib.sha256(catalog_file.read_bytes()).hexdigest(),
                       dict(store.objects))
             say("== second run")
-            sampler.phase = "second run"
+            sampler.start_phase("second run")
             started = time.monotonic()
             second = run(reader, catalog, store, catalog_file=catalog_file, warehouse=warehouse, source_db=SOURCE_DB,
                          write=True, batch_rows=batch_rows)
@@ -210,7 +217,7 @@ def measure(transactions: int, work: Path, *, batch_rows: int = 100_000, sample_
                                       (a == b for a, b in zip(before, after))))}
 
             say("== replay check, landed against Bronze (no database)")
-            sampler.phase = "check"
+            sampler.start_phase("check")
             started = time.monotonic()
             report = check(catalog, reader, None, source_db=SOURCE_DB, say=lambda m: say(f"   {m}"))
             phase_end("check", started)

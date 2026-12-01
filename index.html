@@ -1,310 +1,79 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en-ZA">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>fintech-payments: a payments data platform you can prove</title>
-<meta name="description" content="A synthetic South African fintech platform: Postgres, change data capture, Iceberg on GCS and BigQuery, with verification at every layer and a cost study of the warehouse.">
-<meta name="theme-color" content="#f0ebd8">
+<meta name="theme-color" content="#F5F2E9">
+<meta name="description" content="An end-to-end data engineering case study exploring how synthetic card payments can reveal the trading patterns, health and lending needs of South African small businesses.">
+<title>Fintech Payments | Ashley Esau</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
 <style>
-  :root {
-    --ink: #0d1321;
-    --deep: #1d2d44;
-    --slate: #3e5c76;
-    --denim: #748cab;
-    --egg: #f0ebd8;
-    --panel: color-mix(in srgb, #748cab 16%, #f0ebd8);
-    --rule: color-mix(in srgb, #748cab 55%, #f0ebd8);
-    --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
-    --body: "Public Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
-    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    --measure: 66ch;
-  }
-  *, *::before, *::after { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--egg); color: var(--ink); font: 400 1.0625rem/1.65 var(--body); -webkit-font-smoothing: antialiased; }
-  a { color: var(--slate); text-underline-offset: 3px; text-decoration-thickness: 1px; }
-  a:hover { color: var(--ink); }
-  :focus-visible { outline: 3px solid var(--slate); outline-offset: 3px; border-radius: 2px; }
-  .wrap { width: min(1120px, 100% - 3rem); margin-inline: auto; }
-
-  /* top bar */
-  .bar { padding: 1.25rem 0; border-bottom: 1px solid var(--rule); }
-  .bar .wrap { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
-  .brand { font: 700 1.125rem var(--display); letter-spacing: -0.01em; color: var(--ink); text-decoration: none; }
-  .bar nav { display: flex; gap: 1.5rem; font-size: 0.95rem; flex-wrap: wrap; }
-  .bar nav a { color: var(--deep); text-decoration: none; }
-  .bar nav a:hover { text-decoration: underline; }
-
-  /* hero */
-  .hero { padding: clamp(3rem, 8vw, 6.5rem) 0 clamp(2.5rem, 5vw, 4rem); }
-  h1 { font: 700 clamp(2.4rem, 6vw, 4.6rem)/1.04 var(--display); letter-spacing: -0.03em; margin: 0 0 1.5rem; max-width: 17ch; text-wrap: balance; }
-  .lede { font-size: clamp(1.1rem, 2vw, 1.3rem); line-height: 1.55; color: var(--deep); max-width: 52ch; margin: 0 0 2rem; }
-  .actions { display: flex; gap: 0.875rem; flex-wrap: wrap; }
-  .btn { display: inline-block; padding: 0.8rem 1.35rem; border-radius: 4px; font: 600 0.975rem var(--body); text-decoration: none; border: 2px solid var(--ink); }
-  .btn.primary { background: var(--ink); color: var(--egg); }
-  .btn.primary:hover { background: var(--deep); border-color: var(--deep); color: var(--egg); }
-
-  /* pipeline */
-  .pipeline-section { padding: 1rem 0 clamp(3rem, 6vw, 5rem); }
-  .pipeline-title { font: 500 1rem var(--body); color: var(--slate); margin: 0 0 1.5rem; max-width: var(--measure); }
-  .pipeline { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 0; position: relative; }
-  .stage { position: relative; padding: 2.25rem 0.75rem 0 0; }
-  .stage::before { content: ""; position: absolute; top: 0.6rem; left: 0; right: 0; height: 3px; background: var(--slate); }
-  .stage::after { content: ""; position: absolute; top: 0; left: 0; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--ink); border: 3px solid var(--egg); box-shadow: 0 0 0 2px var(--ink); }
-  .stage.next::before { background: none; border-top: 3px dashed var(--denim); height: 0; top: 0.6rem; }
-  .stage.next::after { background: var(--egg); box-shadow: 0 0 0 2px var(--denim); border-color: var(--egg); }
-  .stage:last-child::before { right: 50%; }
-  .stage h3 { font: 700 1.05rem/1.2 var(--display); margin: 0 0 0.35rem; letter-spacing: -0.01em; }
-  .stage p { margin: 0 0 0.6rem; font-size: 0.9rem; line-height: 1.45; color: var(--deep); }
-  .stage .proof { font: 500 0.78rem/1.4 var(--mono); color: var(--slate); margin: 0; }
-  .stage.next h3, .stage.next p { color: var(--slate); }
-  .stage .state { display: block; font: 600 0.8rem var(--body); margin-bottom: 0.35rem; color: var(--ink); }
-  .stage.next .state { color: var(--slate); }
-  .legend { margin: 1.75rem 0 0; font-size: 0.9rem; color: var(--slate); display: flex; gap: 1.75rem; flex-wrap: wrap; }
-  .legend span { display: inline-flex; align-items: center; gap: 0.5rem; }
-  .legend i { display: inline-block; width: 1.5rem; height: 0; border-top: 3px solid var(--slate); }
-  .legend i.dash { border-top: 3px dashed var(--denim); }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .stage { opacity: 0; transform: translateY(8px); animation: rise 0.6s ease forwards; }
-    .stage:nth-child(1) { animation-delay: 0.1s; } .stage:nth-child(2) { animation-delay: 0.22s; }
-    .stage:nth-child(3) { animation-delay: 0.34s; } .stage:nth-child(4) { animation-delay: 0.46s; }
-    .stage:nth-child(5) { animation-delay: 0.58s; } .stage:nth-child(6) { animation-delay: 0.7s; }
-    .stage:nth-child(7) { animation-delay: 0.82s; }
-    @keyframes rise { to { opacity: 1; transform: none; } }
-  }
-
-  /* sections */
-  section.block { padding: clamp(2.5rem, 6vw, 4.5rem) 0; border-top: 1px solid var(--rule); }
-  .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: clamp(1.5rem, 5vw, 4rem); }
-  h2 { font: 700 clamp(1.5rem, 3vw, 2.1rem)/1.15 var(--display); letter-spacing: -0.02em; margin: 0; max-width: 16ch; text-wrap: balance; }
-  .prose p { max-width: var(--measure); margin: 0 0 1.1rem; }
-  .prose p:last-child { margin-bottom: 0; }
-  .prose strong { font-weight: 600; }
-  .note { color: var(--deep); font-size: 0.97rem; max-width: var(--measure); margin: 1.25rem 0 0; }
-
-  table { width: 100%; border-collapse: collapse; font-size: 0.975rem; }
-  caption { text-align: left; color: var(--slate); font-size: 0.9rem; padding-bottom: 0.75rem; }
-  th, td { text-align: left; padding: 0.85rem 1rem 0.85rem 0; border-top: 1px solid var(--rule); vertical-align: top; }
-  tr:last-child td, tr:last-child th { border-bottom: 1px solid var(--rule); }
-  th { font-weight: 600; width: 52%; }
-  td.n { font-family: var(--mono); font-size: 0.92rem; }
-  .tablewrap { overflow-x: auto; }
-
-  .decisions { list-style: none; margin: 0; padding: 0; display: grid; }
-  .decisions li { padding: 1.15rem 0; border-top: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 0.5rem 2rem; }
-  .decisions li:last-child { border-bottom: 1px solid var(--rule); }
-  .decisions h3 { font: 700 1.05rem/1.3 var(--display); margin: 0; letter-spacing: -0.01em; }
-  .decisions p { margin: 0; max-width: 58ch; color: var(--deep); }
-  code { font: 500 0.88em var(--mono); background: var(--panel); padding: 0.1em 0.35em; border-radius: 3px; }
-
-  .status { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(1.25rem, 3vw, 2.5rem); }
-  .status h3 { font: 700 1.1rem var(--display); margin: 0 0 0.75rem; padding-top: 0.75rem; border-top: 3px solid var(--ink); }
-  .status .soon h3 { border-top: 3px dashed var(--denim); color: var(--slate); }
-  .status ul { margin: 0; padding-left: 1.1rem; color: var(--deep); }
-  .status li { margin-bottom: 0.4rem; }
-
-  footer { padding: 2.5rem 0 3.5rem; border-top: 1px solid var(--rule); color: var(--deep); font-size: 0.95rem; }
-  footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-
-  @media (max-width: 960px) {
-    .pipeline { grid-template-columns: 1fr; }
-    .stage { padding: 0 0 1.75rem 2.25rem; }
-    .stage::before { top: 0.6rem; bottom: -0.6rem; left: 0.5rem; right: auto; width: 3px; height: auto; }
-    .stage.next::before { border-top: 0; border-left: 3px dashed var(--denim); width: 0; height: auto; top: 0.6rem; bottom: -0.6rem; left: 0.5rem; }
-    .stage:last-child::before { display: none; }
-    .stage::after { top: 0; left: 0; }
-    .cols { grid-template-columns: 1fr; }
-    .status { grid-template-columns: 1fr; }
-    .decisions li { grid-template-columns: 1fr; }
-    th { width: auto; }
-  }
+:root{--paper:#F5F2E9;--ink:#172D36;--sage:#526D65;--copper:#C47B45;--copper-dark:#8C481C;--line:#D9DED4;--white:#FBF9F3;--pale:#E7EAE1;--serif:'Newsreader',Georgia,'Times New Roman',serif;--sans:Inter,Arial,sans-serif;--mono:'JetBrains Mono',Consolas,monospace;--max:1160px}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:94px}body{margin:0;color:var(--ink);background:var(--paper);font:400 16px/1.7 var(--sans);-webkit-font-smoothing:antialiased}a{color:inherit;text-underline-offset:4px}button{font:inherit}button,a{-webkit-tap-highlight-color:transparent}a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--copper-dark);outline-offset:4px}a:hover{text-decoration-color:var(--copper)}p{margin:0 0 1em}p:last-child{margin-bottom:0}h1,h2,h3{margin:0;font-family:var(--serif);font-weight:500;line-height:1.06;letter-spacing:-.035em}h1{font-size:clamp(3.25rem,5.5vw,5.2rem);max-width:13.5ch}h2{font-size:clamp(2.4rem,4.4vw,4.1rem)}h3{font-size:1.65rem;letter-spacing:-.025em}strong{font-weight:650}code{font:.9em var(--mono);overflow-wrap:anywhere;background:var(--pale);padding:2px 5px;border-radius:3px}.wrap{width:min(var(--max),calc(100% - 88px));margin:auto}.kicker{font:500 .72rem/1.45 var(--mono);text-transform:uppercase;letter-spacing:.105em;color:var(--sage)}.num{font:500 .72rem var(--mono);color:var(--copper-dark);letter-spacing:.06em}.tag{display:inline-flex;align-items:center;gap:7px;border:1px solid #C9D1C7;color:var(--sage);padding:5px 10px;border-radius:100px;font:500 .66rem/1.1 var(--mono);text-transform:uppercase;white-space:nowrap;letter-spacing:.02em}.tag:before{content:'';height:6px;width:6px;border-radius:50%;background:var(--sage)}.caption{font-size:.76rem;line-height:1.5;color:var(--sage)}.button{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:46px;padding:10px 20px;background:var(--ink);color:var(--paper);text-decoration:none;font-size:.86rem;font-weight:600;border:1px solid var(--ink);border-radius:4px;transition:background .2s,color .2s}.button:hover{background:var(--sage);border-color:var(--sage)}.button.secondary{background:transparent;color:var(--ink);border-color:#AEBDB2}.button.secondary:hover{background:var(--pale)}.arrow{font-size:1.2em;line-height:1}.textlink{font-size:.88rem;font-weight:600;color:var(--sage);display:inline-flex;align-items:center;gap:6px;text-decoration-thickness:1px}.textlink:hover{color:var(--ink)}.skip{position:absolute;top:-100px;left:16px;background:var(--ink);color:white;padding:10px;z-index:10}.skip:focus{top:12px}
+/* navigation */
+header{position:sticky;top:0;z-index:20;background:rgba(245,242,233,.97);border-bottom:1px solid var(--line);backdrop-filter:blur(12px)}.nav{height:72px;display:flex;align-items:center;justify-content:space-between;gap:24px}.brand{display:flex;gap:10px;align-items:center;text-decoration:none;font-weight:700;font-size:.9rem;letter-spacing:-.025em}.mark{width:28px;height:28px;border:1px solid var(--ink);border-radius:5px;display:grid;place-items:center}.mark svg{width:17px;height:17px}.navlinks{display:flex;gap:25px;align-items:center;font-size:.8rem;font-weight:500;color:var(--sage)}.navlinks a{text-decoration:none}.navlinks a:hover{color:var(--ink)}.repo-link{display:inline-flex;gap:8px;align-items:center;color:var(--ink);font-size:.8rem;font-weight:600;text-decoration:none}.repo-link svg{width:17px;height:17px}.nav-toggle{display:none;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:4px;width:42px;height:40px;cursor:pointer}.nav-toggle svg{display:block;margin:auto}
+/* hero */
+.hero{padding:76px 0 50px}.hero-grid{display:grid;grid-template-columns:1.08fr .92fr;align-items:center;gap:64px}.hero .kicker{display:flex;align-items:center;gap:10px;margin-bottom:25px}.hero .kicker:before{content:'';width:25px;height:1px;background:var(--copper)}.hero h1 em{font-weight:400;color:var(--sage);font-style:italic}.hero .intro{font-size:1.07rem;line-height:1.65;max-width:54ch;margin:23px 0 26px;color:#3D5355}.actions{display:flex;flex-wrap:wrap;gap:10px}.byline{margin-top:24px;font-size:.75rem;color:var(--sage);display:flex;gap:10px;align-items:center}.byline span+span:before{content:'·';margin-right:10px}.hero-figure{margin:0;position:relative;background:var(--ink);color:var(--paper);border:1px solid #2B4147;border-radius:10px;overflow:hidden;box-shadow:0 20px 45px #172d3617}.figure-top{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:18px 21px;border-bottom:1px solid #ffffff20}.figure-top .kicker{color:#BCCBC2;font-size:.65rem;margin:0}.figure-top .kicker:before{display:none}.figure-top .tag{color:#D7E2D9;border-color:#ffffff25}.figure-top .tag:before{background:#A9C7AD}.figure-inner{padding:25px 27px 24px;position:relative;background:radial-gradient(ellipse at 80% 0%,#48625e40,transparent 75%)}.figure-inner svg{display:block;width:100%;height:auto;max-height:294px}.figure-bottom{padding:17px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #ffffff20;color:#B9CCC4;font:400 .68rem/1.4 var(--mono)}.figure-bottom span:last-child{color:#E7AB7B}.hero-metrics{display:grid;grid-template-columns:repeat(4,1fr);margin-top:48px;border-top:1px solid #CDD4C8;border-bottom:1px solid #CDD4C8}.metric{min-width:0;padding:22px 22px 20px;border-right:1px solid #CDD4C8}.metric:first-child{padding-left:0}.metric:last-child{border:0}.metric strong{font:500 clamp(2.4rem,4vw,3.7rem)/1 var(--serif);letter-spacing:-.045em;display:block;color:var(--ink);font-variant-numeric:tabular-nums}.metric .metric-label{font-size:.82rem;color:var(--sage);font-weight:500;display:block;margin-top:6px}.metric .metric-detail{font:400 .66rem var(--mono);color:var(--sage);display:block;margin-top:6px}.metrics-note{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-top:10px}
+/* sections */
+section.block{padding:76px 0;border-bottom:1px solid var(--line)}.section-head{display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:end;margin-bottom:33px}.section-head .kicker{margin-bottom:14px}.section-head p{color:#435B5B;max-width:53ch;font-size:1rem}.story-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:42px;align-items:stretch}.story-copy{font-size:1.05rem;max-width:66ch}.story-copy p:first-child:first-letter{font:500 3.6rem/.77 var(--serif);float:left;margin:.18em .095em 0 0;color:var(--sage)}.question-card{border:1px solid #C8D1C5;background:var(--pale);border-radius:7px;padding:25px 27px;display:flex;flex-direction:column;gap:16px}.question-card .kicker{color:var(--sage)}.question-card ul{list-style:none;margin:0;padding:0;display:grid}.question-card li{display:grid;grid-template-columns:29px 1fr;gap:13px;padding:13px 0;border-top:1px solid #C8D1C5;line-height:1.45}.question-card li:last-child{padding-bottom:0}.question-card .q{font-size:.92rem;font-weight:600}.question-card .answer{font-size:.78rem;color:var(--sage);margin-top:4px}.small-icon{width:29px;height:29px;display:grid;place-items:center;border-radius:4px;border:1px solid #B4C1B5;color:var(--sage);font:500 .72rem var(--mono)}.streams{display:grid;grid-template-columns:repeat(5,1fr);border:1px solid #CFD6CC;border-radius:6px;margin-top:30px}.stream{padding:16px 17px;border-right:1px solid #CFD6CC;min-width:0}.stream:last-child{border-right:0}.stream b{display:block;font-size:.9rem;line-height:1.4;margin:5px 0 4px}.stream span:last-child{font-size:.75rem;color:var(--sage);line-height:1.45;display:block}
+/* architecture */
+.arch-block{background:var(--white)}.flow-labels{display:flex;justify-content:space-between;align-items:center;color:var(--sage);font:.68rem var(--mono);letter-spacing:.04em;text-transform:uppercase;margin-bottom:12px}.flow-labels span:last-child{color:var(--copper-dark)}.flow-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.flow-tab{cursor:pointer;position:relative;display:flex;flex-direction:column;text-align:left;gap:10px;min-height:153px;padding:15px 13px 13px;background:var(--paper);color:var(--ink);border:1px solid #CFD7CC;border-radius:5px;transition:background .15s,border .15s}.flow-tab:not(:last-child):after{content:'›';font-size:17px;color:var(--sage);position:absolute;top:50%;right:-11px;transform:translateY(-50%);pointer-events:none}.flow-tab:hover{border-color:var(--sage)}.flow-tab[aria-selected=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}.flow-tab[aria-selected=true] .num,.flow-tab[aria-selected=true] .tech{color:#CEDDD1}.flow-tab svg{width:26px;height:26px;stroke:currentColor;color:var(--sage);flex:none}.flow-tab[aria-selected=true] svg{color:#E4A779}.flow-tab .stage{font-size:.95rem;font-weight:650;line-height:1.2}.flow-tab .tech{font-size:.7rem;color:var(--sage);line-height:1.3}.flow-tab .num{font-size:.64rem}.orchestration{margin:15px 0 19px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.orc-note{grid-column:4/6;border-top:2px solid var(--copper);padding-top:7px;color:var(--copper-dark);font-size:.69rem;line-height:1.4;font-weight:500}.orc-note:before{content:'↳ ';font-weight:700}.architecture-details{border:1px solid #CDD5C9;border-radius:6px;background:var(--paper)}.arch-panel{padding:27px 29px;display:grid;grid-template-columns:.9fr 1.4fr;gap:32px}.arch-panel[hidden]{display:none}.arch-panel h3{margin:7px 0 11px}.arch-panel p{font-size:.91rem;color:#3D5555}.arch-panel .tech-line{font:.72rem/1.65 var(--mono);color:var(--sage);margin-top:15px}.detail-label{font:.67rem var(--mono);color:var(--copper-dark);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}.arch-panel .tech-explain{border-left:1px solid #CCD4C9;padding-left:26px}.support-strip{display:flex;justify-content:space-between;gap:14px;align-items:baseline;flex-wrap:wrap;margin-top:19px}.support-strip div{font-size:.81rem;color:var(--sage)}
+/* engineering */
+.decisions-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.decision{background:var(--white);border:1px solid #CFD6CC;border-radius:7px;padding:23px 24px;display:flex;flex-direction:column;gap:12px}.decision .decision-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.decision h3{font-size:1.68rem;margin-top:2px}.decision p{font-size:.91rem;color:#435B5B;margin:0}.choice-note{font-size:.8rem;line-height:1.55;background:var(--pale);padding:12px 13px;border-radius:4px;margin-top:auto;color:var(--ink)}.choice-note b{font-size:.69rem;text-transform:uppercase;color:var(--sage);letter-spacing:.05em;display:block;margin-bottom:4px}.proof-strip{border:1px solid #C6D0C5;border-radius:6px;margin-top:19px;padding:20px 23px;display:flex;justify-content:space-between;align-items:center;gap:20px;background:var(--pale)}.proof-strip p{font-size:.88rem;color:#3D5555;max-width:75ch;margin:0}
+/* results */
+.results-grid{display:grid;grid-template-columns:1fr .8fr;gap:28px}.ledger{border:1px solid #CFD6CC;border-radius:7px;background:var(--white);padding:22px 25px}.ledger .kicker{margin-bottom:6px}.ledger h3{margin-bottom:18px;font-size:1.8rem}.ledger dl{margin:0}.ledger .data-row{display:flex;justify-content:space-between;align-items:baseline;gap:20px;padding:12px 0;border-top:1px solid var(--line)}.ledger dt{font-size:.83rem;color:var(--sage)}.ledger dd{font:500 .89rem/1.4 var(--mono);margin:0;text-align:right;color:var(--ink);white-space:nowrap}.ledger .caption{margin-top:13px}.dash-list{background:var(--ink);border-radius:7px;color:var(--paper);padding:24px 26px}.dash-list .kicker{color:#B8CABD;margin-bottom:6px}.dash-list h3{color:var(--paper);font-size:1.9rem;margin-bottom:16px}.dash-list ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}.dash-list li{border:1px solid #ffffff25;font-size:.79rem;line-height:1.3;padding:10px;display:flex;gap:7px;align-items:baseline;border-radius:4px}.dash-list li:before{content:'•';color:#E5A879}.dash-list .caption{margin-top:16px;color:#B8CABD}.darklink{color:#D4E0D5}
+/* performance */
+.cost-block{background:var(--pale)}.perf-grid{display:grid;grid-template-columns:1.06fr .94fr;gap:16px}.chart-card{padding:24px 25px;background:var(--white);border:1px solid #C9D3C7;border-radius:7px}.chart-card .kicker{margin-bottom:8px}.chart-card h3{margin-bottom:10px;font-size:1.9rem}.chart-card .chart-sub{font-size:.79rem;color:var(--sage);margin-bottom:18px}.chart-row{margin-top:15px}.chart-row .bar-label{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:.76rem;font-weight:500;margin-bottom:6px}.chart-row .bar-label b{font:500 .75rem var(--mono);white-space:nowrap}.track{height:18px;border-radius:3px;background:#E6EAE1;overflow:hidden}.bar{height:100%;background:#A9B9AE;border-radius:3px}.bar.mid{background:var(--sage)}.bar.best{background:var(--ink)}.chart-card .caption{margin-top:16px}.savings{display:inline-block;margin:6px 0 2px;font:500 2rem/1 var(--serif);color:var(--copper-dark);letter-spacing:-.04em}.model{padding-top:14px;border-top:1px solid var(--line);margin-top:15px}.model:first-of-type{margin-top:8px}.model h4{font:500 .82rem/1.4 var(--sans);margin:0 0 7px}.model .model-figures{display:flex;align-items:baseline;justify-content:space-between;color:var(--sage);font:.73rem var(--mono);gap:8px}.model .track{height:11px;margin:6px 0 5px}.model .before{background:#CDD7CB}.model .after{background:var(--sage)}.model .delta{font:600 .76rem var(--sans);color:var(--copper-dark);margin-top:5px}.cost-notes{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:24px}.cost-notes article{border-top:1px solid #B9C7B9;padding-top:12px}.cost-notes h4{font-size:.86rem;margin:0 0 7px}.cost-notes p{font-size:.8rem;color:#435B5B}
+/* reflections, stack */
+.reflection-grid{display:grid;grid-template-columns:.82fr 1.18fr;gap:48px;align-items:start}.pullquote{border-left:3px solid var(--copper);padding:0 0 0 24px;font:500 clamp(2rem,3.4vw,3rem)/1.16 var(--serif);letter-spacing:-.035em;color:var(--sage)}.reflections p{font-size:1rem}.limits{margin-top:25px;background:var(--white);border:1px solid #CFD6CC;border-radius:6px;padding:17px 20px}.limits summary{font-weight:600;font-size:.9rem;cursor:pointer;color:var(--ink)}.limits ul{margin:12px 0 0;padding-left:20px;font-size:.83rem;color:#435B5B}.limits li+li{margin-top:7px}.stack{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.stack-item{border-top:1px solid #C5D0C2;padding-top:14px}.stack-item .kicker{margin-bottom:8px}.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{font:500 .73rem/1.45 var(--mono);border:1px solid #C5D0C2;padding:5px 8px;border-radius:4px;background:var(--white)}.read-more{background:var(--ink);color:var(--paper);padding:65px 0}.read-more .section-head{align-items:start;margin-bottom:30px}.read-more .kicker{color:#BCD0C4}.read-more .section-head p{color:#C5D4CB}.doc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.doc{border:1px solid #ffffff24;padding:18px 20px;text-decoration:none;border-radius:5px;display:flex;flex-direction:column;gap:5px;transition:background .2s}.doc:hover{background:#ffffff0d}.doc b{font-size:.93rem;display:flex;justify-content:space-between;gap:10px}.doc small{color:#BCCDC2;line-height:1.45;font-size:.77rem}.doc b span{color:#E1A577}.read-more .button{margin-top:22px;background:var(--paper);color:var(--ink);border-color:var(--paper)}.read-more .button:hover{background:var(--pale)}footer{padding:25px 0;color:var(--sage);font-size:.77rem}.footer-row{display:flex;justify-content:space-between;gap:20px;align-items:center;flex-wrap:wrap}.footer-row a{color:var(--sage)}.footer-row .footer-links{display:flex;gap:16px}
+@media(max-width:1000px){.wrap{width:calc(100% - 56px)}.hero-grid{gap:38px}.hero{padding-top:58px}.flow-grid{gap:8px}.flow-tab{padding:11px 9px;min-height:146px}.flow-tab:not(:last-child):after{right:-8px}.flow-tab .stage{font-size:.87rem}.orchestration{gap:8px}.navlinks{gap:16px}.section-head{gap:32px}.story-grid{gap:23px}.dash-list ul{grid-template-columns:1fr}.cost-notes{gap:13px}}
+@media(max-width:760px){html{scroll-padding-top:76px}.wrap{width:calc(100% - 36px)}.nav{height:60px;gap:12px}.navlinks{display:none;position:absolute;top:60px;left:0;right:0;background:var(--paper);border-bottom:1px solid var(--line);padding:14px 18px;flex-direction:column;align-items:stretch;gap:0}.navlinks.open{display:flex}.navlinks a{padding:8px 0}.nav-toggle{display:block;margin-left:auto}.repo-link{font-size:0}.repo-link svg{width:20px;height:20px}.hero{padding:46px 0 36px}.hero-grid{grid-template-columns:1fr;gap:30px}.hero h1{max-width:14ch}.hero .intro{font-size:1rem;margin:19px 0 22px}.hero-figure{max-width:540px}.hero-metrics{grid-template-columns:1fr 1fr;margin-top:30px}.metric{padding:16px 15px}.metric:nth-child(2){border-right:0}.metric:nth-child(-n+2){border-bottom:1px solid #CDD4C8}.metric:nth-child(3){padding-left:0}.metric:first-child{padding-left:0}.metric strong{font-size:2.6rem}.metric .metric-detail{font-size:.62rem}.metrics-note{display:block}.metrics-note .textlink{margin-top:5px}.section-head{grid-template-columns:1fr;gap:13px;margin-bottom:24px}.section-head .kicker{margin-bottom:10px}section.block{padding:47px 0}.story-grid,.results-grid,.perf-grid,.reflection-grid{grid-template-columns:1fr;gap:19px}.streams{grid-template-columns:1fr 1fr}.stream{border-bottom:1px solid #CFD6CC}.stream:nth-child(2n){border-right:0}.stream:last-child{border-bottom:0;grid-column:1/-1}.flow-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.flow-tab{min-height:125px;padding:11px;gap:6px}.flow-tab:nth-child(3):after{display:none}.flow-tab:not(:last-child):after{right:-9px}.orchestration{display:block;margin:12px 0}.orc-note{max-width:100%;width:100%}.arch-panel{grid-template-columns:1fr;gap:14px;padding:19px}.arch-panel .tech-explain{border-left:0;border-top:1px solid #CCD4C9;padding:14px 0 0}.decisions-grid{grid-template-columns:1fr;gap:12px}.proof-strip{flex-direction:column;align-items:start;padding:18px}.cost-notes{grid-template-columns:1fr;gap:14px}.dash-list ul{grid-template-columns:1fr 1fr}.chart-card,.ledger,.dash-list{padding:20px}.reflection-grid{gap:23px}.stack{grid-template-columns:1fr 1fr;gap:16px}.doc-grid{grid-template-columns:1fr 1fr;gap:9px}.read-more{padding:43px 0}.doc{padding:14px}.doc b{font-size:.85rem}.doc small{font-size:.73rem}.footer-links{flex-wrap:wrap}}
+@media(max-width:390px){.wrap{width:calc(100% - 28px)}.figure-inner{padding:12px 15px}.figure-top,.figure-bottom{padding:13px 15px}.flow-tab{padding:9px;min-height:128px}.flow-tab .stage{font-size:.83rem}.flow-tab .tech{font-size:.65rem}.dash-list ul,.stack,.doc-grid{grid-template-columns:1fr}.actions .button{width:100%}.ledger dt{font-size:.78rem}.ledger dd{font-size:.8rem}.metric strong{font-size:2.35rem}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
 </style>
+<noscript><style>@media(max-width:760px){.nav-toggle{display:none}.navlinks{display:flex;position:static;flex-direction:row;flex-wrap:wrap;padding:0;gap:8px;border:0}.nav{height:auto;padding:12px 0;flex-wrap:wrap}.repo-link{font-size:.75rem}}</style></noscript>
 </head>
 <body>
-
-<header class="bar">
-  <div class="wrap">
-    <a class="brand" href="#top">fintech-payments</a>
-    <nav aria-label="Page sections">
-      <a href="#proof">Results</a>
-      <a href="#cost">Cost study</a>
-      <a href="#decisions">Design choices</a>
-      <a href="#status">What’s included</a>
-      <a href="https://github.com/ashleyesau/fintech-payments">GitHub</a>
-    </nav>
-  </div>
-</header>
-
-<main id="top">
-  <div class="wrap">
-    <section class="hero">
-      <h1>Every row in the warehouse can be traced back to the database it came from.</h1>
-      <p class="lede">fintech-payments is a synthetic data platform for a South African SME lender and card acquirer. It simulates the business, captures every change as it happens, and checks that what reaches the lake matches the source.</p>
-      <div class="actions">
-        <a class="btn primary" href="https://github.com/ashleyesau/fintech-payments">View the code on GitHub</a>
-      </div>
-    </section>
-
-    <section class="pipeline-section" aria-labelledby="pipeline-h">
-      <p class="pipeline-title" id="pipeline-h">How data moves, from the source database to dashboards. Every GCP resource is managed with Terraform.</p>
-      <ol class="pipeline">
-        <li class="stage">
-          <span class="state">Built</span>
-          <h3>Postgres</h3>
-          <p>Simulated merchants, payments, loans and repayments, written one day at a time.</p>
-          <p class="proof">11.0M transactions, over R1bn</p>
-        </li>
-        <li class="stage">
-          <span class="state">Built</span>
-          <h3>Change capture</h3>
-          <p>A logical replication consumer reads the write-ahead log.</p>
-          <p class="proof">at-least-once, replay-safe</p>
-        </li>
-        <li class="stage">
-          <span class="state">Built</span>
-          <h3>GCS landing</h3>
-          <p>Immutable gzipped NDJSON, one object per table and day.</p>
-          <p class="proof">never updated or deleted</p>
-        </li>
-        <li class="stage">
-          <span class="state">Built</span>
-          <h3>Iceberg Bronze</h3>
-          <p>Validated Apache Iceberg tables, with every event mapped to a typed row.</p>
-          <p class="proof">11M events in a local test</p>
-        </li>
-        <li class="stage">
-          <span class="state">Built</span>
-          <h3>BigQuery</h3>
-          <p>External tables over the newest Bronze snapshot.</p>
-          <p class="proof">5 tables registered</p>
-        </li>
-        <li class="stage">
-          <span class="state">Built</span>
-          <h3>dbt models</h3>
-          <p>Incremental, partitioned intermediates and two marts, with tests.</p>
-          <p class="proof">test-gated build</p>
-        </li>
-        <li class="stage">
-          <span class="state">Built</span>
-          <h3>Lightdash</h3>
-          <p>A semantic layer and BI metrics on top of the marts.</p>
-          <p class="proof">metrics on the marts</p>
-        </li>
-      </ol>
-    </section>
-  </div>
-
-  <section class="block" id="what">
-    <div class="wrap cols">
-      <h2>What the project is</h2>
-      <div class="prose">
-        <p><strong>A realistic source of truth.</strong> The generator models merchant lifecycles, seasonal trading, card and instant EFT payments, and term loans collected through DebiCheck. Events depend on each other the way they do in a real book: a repayment needs a loan, a risk event points at a transaction. It is not real data, and parameters without a source document are marked illustrative in <code>config/</code>.</p>
-        <p><strong>A pipeline that treats loss as the failure to avoid.</strong> Change capture confirms its position in the database only after the objects have landed. A crash replays the batch, and the replay is checked against what already exists rather than overwriting it.</p>
-        <p><strong>Proof at each layer.</strong> Bronze is compared to the landed objects, and then replayed into a blank database and compared to the source, table by table.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="block" id="proof">
-    <div class="wrap cols">
-      <h2>What has been measured</h2>
-      <div>
-        <div class="tablewrap">
-          <table>
-            <caption>One 1,000-merchant run over 455 simulated days.</caption>
-            <tbody>
-              <tr><th scope="row">Value of transactions processed</th><td class="n">just over R1 billion</td></tr>
-              <tr><th scope="row">Merchants onboarded, including replacements for churn</th><td class="n">1,251</td></tr>
-              <tr><th scope="row">Merchants still active at the end</th><td class="n">about 700</td></tr>
-              <tr><th scope="row">Payment transactions generated</th><td class="n">11.0 million</td></tr>
-              <tr><th scope="row">Merchant snapshot rows</th><td class="n">279,000</td></tr>
-              <tr><th scope="row">Generator time, with a checkpoint after every simulated day</th><td class="n">56 minutes</td></tr>
-              <tr><th scope="row">Bronze write of 11 million events in 11,000 objects, local warehouse</th><td class="n">31 minutes</td></tr>
-              <tr><th scope="row">Memory above its starting point during that write</th><td class="n">under 1,000 MB</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="note">The 1,000-merchant run is too large for the Cloud Storage free tier, so the end-to-end cloud proof (capture, landing, Bronze, then a replay compared with the source) was run on a 100-merchant year, and the 1,000-merchant write was measured locally.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="block" id="cost">
-    <div class="wrap cols">
-      <h2>A cost study of the warehouse</h2>
-      <div class="prose">
-        <p>I ran a warehouse cost and performance study on this platform to see what the pipeline costs to run in BigQuery and Cloud Storage, and where that cost can be cut. The experiments were chosen to fit inside the free tiers, so the study cost nothing to run.</p>
-        <p>The recommendations went back into the project:</p>
-        <ul>
-          <li>Incremental, partitioned intermediate models in dbt.</li>
-          <li>Literal date bounds on the two marts, so queries scan less.</li>
-          <li>A layered, test-gated build with retries and a full-refresh option.</li>
-          <li>Lag, slowly changing dimension and completeness tests, a BigQuery schema check, and <code>dbt parse</code> in CI.</li>
-        </ul>
-        <p>Cloud Storage use is counted per command: the project used 47% of the month’s Class A operations across all of its verification runs.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="block" id="decisions">
-    <div class="wrap cols">
-      <h2>Choices worth a closer look</h2>
-      <ul class="decisions">
-        <li>
-          <h3>Verification never skips quietly</h3>
-          <p><code>bronze.verify</code> fails if the source database is unreachable. The one flag that skips the source comparison prints that the result is not full proof.</p>
-        </li>
-        <li>
-          <h3>Least-privilege service accounts</h3>
-          <p>The CDC consumer can create and read landed objects but never update or delete one. The Bronze writer cannot write to the landing bucket.</p>
-        </li>
-        <li>
-          <h3>Crash behaviour is tested, not assumed</h3>
-          <p>Fault injection at each commit step, a SIGKILL test, late and overlapping objects, and a lost catalog rebuilt from the bucket all reach the same digests as a clean run.</p>
-        </li>
-        <li>
-          <h3>Costs are counted before they are spent</h3>
-          <p>Every command lists its Cloud Storage operations, and runs stop if actual use exceeds the estimate.</p>
-        </li>
-        <li>
-          <h3>Documentation that fails the build</h3>
-          <p>A test fails if a command-line flag exists in the code but not in the README table, or the reverse.</p>
-        </li>
-      </ul>
-    </div>
-  </section>
-
-  <section class="block" id="status">
-    <div class="wrap cols">
-      <h2>What’s in the repo</h2>
-      <div class="prose">
-        <p>The pipeline is complete, from the source database to dashboards:</p>
-        <ul>
-          <li>A stateful simulator with backfill and streaming modes</li>
-          <li>A CDC consumer with reconciliation against the source</li>
-          <li>Iceberg Bronze write, verify and orphan check</li>
-          <li>BigQuery external tables</li>
-          <li>dbt models with tests and a test-gated build</li>
-          <li>A Lightdash semantic layer and BI metrics</li>
-          <li>Terraform for the GCP resources</li>
-          <li>CI on GitHub Actions</li>
-        </ul>
-      </div>
-    </div>
-  </section>
-</main>
-
-<footer>
-  <div class="wrap">
-    <span>Built by Ashley Esau, data engineer.</span>
-    <a href="https://github.com/ashleyesau/fintech-payments">github.com/ashleyesau/fintech-payments</a>
-  </div>
-</footer>
-
-</body>
-</html>
+<a href="#main" class="skip">Skip to content</a>
+<header><div class="wrap nav">
+<a class="brand" href="#top" aria-label="Fintech Payments, top of page"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 7h6l3 5h9M3 17h6l3-5M17 8l4 4-4 4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>fintech-payments</a>
+<button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="navlinks"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round"/></svg></button>
+<nav id="navlinks" class="navlinks" aria-label="Sections"><a href="#business">The business</a><a href="#architecture">Architecture</a><a href="#engineering">Engineering</a><a href="#results">Results</a><a href="#cost">Cost &amp; performance</a></nav>
+<a class="repo-link" href="https://github.com/ashleyesau/fintech-payments" aria-label="View GitHub repository"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.86c-2.78.6-3.37-1.18-3.37-1.18-.45-1.15-1.11-1.45-1.11-1.45-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02A9.58 9.58 0 0 1 12 6.84c.85 0 1.7.11 2.5.34 1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>GitHub <span aria-hidden="true">↗</span></a>
+</div></header>
+<main id="main"><div id="top" class="wrap">
+<section class="hero" aria-labelledby="hero-title">
+<div class="hero-grid"><div><div class="kicker">Data engineering case study <span>·</span> South Africa</div><h1 id="hero-title">What can a card payment tell us <em>about a business?</em></h1><p class="intro">An end-to-end data platform for a simulated South African payments and lending business. From the first transaction in a database to the insights that help make sense of how a small business trades.</p><div class="actions"><a class="button" href="#architecture">Explore the pipeline <span class="arrow" aria-hidden="true">↓</span></a><a class="button secondary" href="https://github.com/ashleyesau/fintech-payments">View source code <span aria-hidden="true">↗</span></a></div><div class="byline"><span>Built by Ashley Esau</span><span>Portfolio project</span></div></div>
+<figure class="hero-figure" aria-label="Illustration of payments becoming useful business information"><div class="figure-top"><span class="kicker">From event to insight</span><span class="tag">Synthetic data</span></div><div class="figure-inner"><svg viewBox="0 0 430 315" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="figuretitle figuredesc"><title id="figuretitle">Everyday payments become business signals</title><desc id="figuredesc">Card payments, settlements and repayments flow into a data pipeline, then into a picture of merchant performance.</desc><defs><pattern id="grid" width="19" height="19" patternUnits="userSpaceOnUse"><path d="M19 0H0V19" fill="none" stroke="#D1DFD5" stroke-opacity=".08"/></pattern><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#C47B45" stop-opacity=".27"/><stop offset="1" stop-color="#C47B45" stop-opacity="0"/></linearGradient></defs><rect width="430" height="315" rx="5" fill="url(#grid)"/><g font-family="Inter,Arial,sans-serif"><text x="8" y="17" font-size="10" letter-spacing="1.2" fill="#B6C9C0">01 / BUSINESS ACTIVITY</text><g transform="translate(8 29)"><rect width="129" height="42" rx="4" fill="#29424A" stroke="#5B7670"/><rect x="10" y="11" width="24" height="19" rx="3" fill="none" stroke="#E0AE87" stroke-width="1.3"/><path d="M10 17h24M14 25h7" stroke="#E0AE87" stroke-width="1.3"/><text x="43" y="17" font-size="10.5" fill="#F5F2E9" font-weight="600">Card payment</text><text x="43" y="30" font-size="9" fill="#B6C9C0">Transaction</text></g><g transform="translate(8 77)"><rect width="129" height="42" rx="4" fill="#29424A" stroke="#5B7670"/><path d="M13 15h19m-6-5 6 5-6 5M31 27H12m6-5-6 5 6 5" fill="none" stroke="#E0AE87" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><text x="43" y="17" font-size="10.5" fill="#F5F2E9" font-weight="600">Settlement</text><text x="43" y="30" font-size="9" fill="#B6C9C0">Merchant payout</text></g><g transform="translate(8 125)"><rect width="129" height="42" rx="4" fill="#29424A" stroke="#5B7670"/><path d="M23 10v22m6-17h-8a4 4 0 0 0 0 8h4a4 4 0 0 1 0 8h-8" fill="none" stroke="#E0AE87" stroke-width="1.35" stroke-linecap="round"/><text x="43" y="17" font-size="10.5" fill="#F5F2E9" font-weight="600">Repayment</text><text x="43" y="30" font-size="9" fill="#B6C9C0">Loan collection</text></g><g stroke="#84A399" stroke-width="1.2" fill="none"><path d="M137 50h20v48h18M137 98h38M137 146h20V98"/><path d="M170 94l5 4-5 4"/></g><g transform="translate(180 72)"><rect width="78" height="53" rx="5" fill="#33514F" stroke="#81A396"/><path d="M26 14h26M26 21h26M26 28h26" stroke="#DCE5DC" stroke-width="2" stroke-linecap="round"/><text x="39" y="43" text-anchor="middle" font-size="9.5" fill="#F5F2E9" font-weight="600">Pipeline</text></g><path d="M258 98h25m-5-4 5 4-5 4" stroke="#84A399" stroke-width="1.2" fill="none"/><text x="290" y="17" font-size="10" letter-spacing="1.2" fill="#B6C9C0">02 / BUSINESS SIGNAL</text><g transform="translate(290 29)"><rect width="132" height="138" rx="5" fill="#29424A" stroke="#5B7670"/><text x="12" y="19" font-size="10" fill="#B6C9C0">Trading history</text><path d="M12 43h108M12 67h108M12 91h108" stroke="#83A69B" stroke-opacity=".25" stroke-width="1"/><path d="M12 86l16-13 12 7 14-24 15 12 14-17 14 5 22-21V105H12Z" fill="url(#fade)"/><path d="M12 86l16-13 12 7 14-24 15 12 14-17 14 5 22-21" stroke="#E3A876" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="119" cy="35" r="3" fill="#E3A876"/><text x="12" y="122" font-size="10" fill="#F5F2E9">Patterns over time</text></g><path d="M8 186H422" stroke="#87A59A" stroke-opacity=".32"/><text x="8" y="206" font-size="10" letter-spacing="1.2" fill="#B6C9C0">03 / QUESTIONS WE CAN EXPLORE</text><g transform="translate(8 218)"><rect width="132" height="76" rx="5" fill="#233C43" stroke="#5B7670"/><text x="12" y="19" font-size="10" fill="#E3A876">01</text><text x="12" y="40" font-size="12" font-weight="600" fill="#F5F2E9">Trading</text><text x="12" y="56" font-size="12" font-weight="600" fill="#F5F2E9">consistency</text></g><g transform="translate(149 218)"><rect width="132" height="76" rx="5" fill="#233C43" stroke="#5B7670"/><text x="12" y="19" font-size="10" fill="#E3A876">02</text><text x="12" y="40" font-size="12" font-weight="600" fill="#F5F2E9">Merchant</text><text x="12" y="56" font-size="12" font-weight="600" fill="#F5F2E9">health</text></g><g transform="translate(290 218)"><rect width="132" height="76" rx="5" fill="#233C43" stroke="#5B7670"/><text x="12" y="19" font-size="10" fill="#E3A876">03</text><text x="12" y="40" font-size="12" font-weight="600" fill="#F5F2E9">Lending</text><text x="12" y="56" font-size="12" font-weight="600" fill="#F5F2E9">performance</text></g></g></svg></div><figcaption class="figure-bottom"><span>A conceptual illustration, not actual dashboard data</span><span>EVENT → INSIGHT</span></figcaption></figure></div>
+<div class="hero-metrics" aria-label="Measured project results"><div class="metric"><strong>8.54M</strong><span class="metric-label">Events in Bronze</span><span class="metric-detail">5 Iceberg tables</span></div><div class="metric"><strong>1,185</strong><span class="metric-label">Merchants onboarded</span><span class="metric-detail">15 simulated months</span></div><div class="metric"><strong>R1.05bn</strong><span class="metric-label">Gross payment value</span><span class="metric-detail">Synthetic, not real funds</span></div><div class="metric"><strong>3,853</strong><span class="metric-label">Automated tests</span><span class="metric-detail">0 skips, documented suite</span></div></div><div class="metrics-note"><span class="caption">Measured on the documented 1,000-merchant simulation run, November 2026, except the separately reported test suite.</span><a class="textlink" href="#results">See the results <span aria-hidden="true">↓</span></a></div>
+</section></div>
+<section class="block" id="business"><div class="wrap"><div class="section-head"><div><div class="kicker"><span class="num">01</span> / The business</div><h2>It starts with an ordinary transaction.</h2></div><p>A spaza shop, a mechanic’s yard, a barbershop. These are the kinds of small businesses this project is centred around.</p></div><div class="story-grid"><div class="story-copy"><p>Many small businesses now accept card payments. Every payment leaves a small record of activity: what was paid, when it happened, and whether the payment succeeded. Over time, those records can tell us something about how a business trades.</p><p>I wanted to explore what a payments and lending business could learn from this kind of data, and what it would take to build the infrastructure that makes that information useful.</p><p>Realistic fintech data is difficult to obtain without working inside such a business. So the project uses a <strong>stateful synthetic data generator</strong> rather than an existing dataset. Merchants grow, experience quiet months and sometimes churn. Loans have collection schedules. Risk events depend on transactions. The events have relationships and consequences, rather than being independently generated rows.</p></div><aside class="question-card"><div class="kicker">Questions behind the data</div><h3>What would we want to know?</h3><ul><li><span class="small-icon">01</span><div><div class="q">How consistently does a merchant trade?</div><div class="answer">Revenue patterns, seasonality and transaction volumes.</div></div></li><li><span class="small-icon">02</span><div><div class="q">How healthy is the business?</div><div class="answer">Declining gross payment value, risk flags and activity.</div></div></li><li><span class="small-icon">03</span><div><div class="q">How well are loans performing?</div><div class="answer">Collection rates, overdue balances and loan cohorts.</div></div></li></ul></aside></div><div class="streams" aria-label="Five synthetic data streams"><div class="stream"><span class="num">01</span><b>Merchants</b><span>Daily business snapshots</span></div><div class="stream"><span class="num">02</span><b>Transactions</b><span>Card and instant EFT payments</span></div><div class="stream"><span class="num">03</span><b>Loan applications</b><span>Decisions and disbursements</span></div><div class="stream"><span class="num">04</span><b>Loan repayments</b><span>DebiCheck collection attempts</span></div><div class="stream"><span class="num">05</span><b>Risk events</b><span>Flags based on causal rules</span></div></div></div></section>
+<section class="block arch-block" id="architecture"><div class="wrap"><div class="section-head"><div><div class="kicker"><span class="num">02</span> / Architecture</div><h2>How the data moves.</h2></div><p>Each layer has a specific job. Together they turn records of business activity into trustworthy analytics. Select a stage to see what happens there.</p></div><div class="flow-labels"><span>Source systems</span><span>Analytics and insight</span></div><div class="flow-grid" role="tablist" aria-label="Pipeline stages">
+<button class="flow-tab" id="tab-0" type="button" role="tab" aria-selected="true" aria-controls="panel-0" tabindex="0"><span class="num">01</span><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg><span class="stage">Generate</span><span class="tech">Python + PostgreSQL</span></button>
+<button class="flow-tab" id="tab-1" type="button" role="tab" aria-selected="false" aria-controls="panel-1" tabindex="-1"><span class="num">02</span><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h-3v18h3M18 3h3v18h-3M7 12h10m-4-4 4 4-4 4"/></svg><span class="stage">Capture</span><span class="tech">Custom CDC</span></button>
+<button class="flow-tab" id="tab-2" type="button" role="tab" aria-selected="false" aria-controls="panel-2" tabindex="-1"><span class="num">03</span><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" aria-hidden="true"><path d="M5 5h14l-1.5 15h-11L5 5ZM3 5h18M8 9h8M8 13h8" stroke-linejoin="round"/></svg><span class="stage">Land</span><span class="tech">GCS + NDJSON</span></button>
+<button class="flow-tab" id="tab-3" type="button" role="tab" aria-selected="false" aria-controls="panel-3" tabindex="-1"><span class="num">04</span><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span class="stage">Curate</span><span class="tech">Iceberg + Parquet</span></button>
+<button class="flow-tab" id="tab-4" type="button" role="tab" aria-selected="false" aria-controls="panel-4" tabindex="-1"><span class="num">05</span><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h6a2 2 0 0 1 2 2V14M6.5 10v6a2 2 0 0 0 2 2H14"/></svg><span class="stage">Model</span><span class="tech">BigQuery + dbt</span></button>
+<button class="flow-tab" id="tab-5" type="button" role="tab" aria-selected="false" aria-controls="panel-5" tabindex="-1"><span class="num">06</span><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 3v18h18M7 16v-5M12 16V7M17 16V4"/></svg><span class="stage">Explore</span><span class="tech">Lightdash Cloud</span></button></div>
+<div class="orchestration"><div class="orc-note">Apache Airflow orchestrates the Bronze write, verification, BigQuery registration and dbt builds.</div></div>
+<div class="architecture-details">
+<article class="arch-panel" id="panel-0" role="tabpanel" aria-labelledby="tab-0" tabindex="0"><div><div class="detail-label">01 / Generate</div><h3>Simulate a business.</h3><p>A Python simulator writes meaningful events into a PostgreSQL database. It can generate a full history or replay it as if events were happening over time.</p><div class="tech-line">Python 3.13 · PostgreSQL 16 · psycopg3 · Docker</div></div><div class="tech-explain"><div class="detail-label">Under the hood</div><p>The simulator has seeded, deterministic backfill and streaming modes, Pydantic v2 data contracts and YAML configuration. It writes five streams to the operational database with logical replication enabled, creating the change history that the next layer consumes.</p><a class="textlink" href="https://github.com/ashleyesau/fintech-payments/tree/main/simulator">Explore simulator code ↗</a></div></article>
+<article class="arch-panel" id="panel-1" role="tabpanel" aria-labelledby="tab-1" tabindex="0"><div><div class="detail-label">02 / Capture</div><h3>Read changes, not tables.</h3><p>Rather than repeatedly scanning business tables, the pipeline captures inserts and updates as they occur in the database's change log.</p><div class="tech-line">PostgreSQL WAL · pgoutput · Python · psycopg3</div></div><div class="tech-explain"><div class="detail-label">Under the hood</div><p>A custom Change Data Capture (CDC) consumer uses a logical replication slot and SQL-level peek functions. It advances the slot only after the batch is durably landed. This provides at-least-once delivery, with deduplication using the commit LSN and position in the transaction.</p><a class="textlink" href="https://github.com/ashleyesau/fintech-payments/tree/main/cdc">Explore CDC code ↗</a></div></article>
+<article class="arch-panel" id="panel-2" role="tabpanel" aria-labelledby="tab-2" tabindex="0"><div><div class="detail-label">03 / Land</div><h3>Keep the original events.</h3><p>Captured changes are saved in a dedicated Google Cloud Storage bucket. This gives the pipeline a durable source of events to replay if downstream processing fails.</p><div class="tech-line">Google Cloud Storage · gzip · NDJSON · IAM</div></div><div class="tech-explain"><div class="detail-label">Under the hood</div><p>Each change is an NDJSON (newline-delimited JSON) record with source metadata and before/after values. Gzip compression reduces landing size roughly 14 times on this dataset. Objects are immutable and separate service accounts restrict what each process can write or read.</p><a class="textlink" href="https://github.com/ashleyesau/fintech-payments/blob/main/docs/architecture.md">Read the landing design ↗</a></div></article>
+<article class="arch-panel" id="panel-3" role="tabpanel" aria-labelledby="tab-3" tabindex="0"><div><div class="detail-label">04 / Curate</div><h3>Make the data queryable.</h3><p>The original events are validated, deduplicated and written into five structured Bronze tables in a second Cloud Storage bucket.</p><div class="tech-line">Apache Iceberg · PyIceberg · Parquet · PyArrow · SQLite</div></div><div class="tech-explain"><div class="detail-label">Under the hood</div><p>Parquet stores columns efficiently, while Iceberg manages snapshots and metadata. A two-pass writer uses a compact event index and commits Arrow batches of 100,000 rows. GCS run markers allow the SQLite catalog to be rebuilt through SQLAlchemy, and uncommitted orphan files can be removed safely.</p><a class="textlink" href="https://github.com/ashleyesau/fintech-payments/tree/main/bronze">Explore Bronze code ↗</a></div></article>
+<article class="arch-panel" id="panel-4" role="tabpanel" aria-labelledby="tab-4" tabindex="0"><div><div class="detail-label">05 / Model</div><h3>Turn records into business metrics.</h3><p>BigQuery reads the curated tables. dbt then combines transactions, merchant history, loans and risk events into measurements the business can understand.</p><div class="tech-line">BigQuery · dbt-bigquery · SQL · dbt-utils</div></div><div class="tech-explain"><div class="detail-label">Under the hood</div><p>BigQuery external tables are re-registered against committed Iceberg metadata. dbt builds five staging views, three dimensions, eight intermediate models and eleven fact marts. Tests gate each layer. The largest models use partitioning and incremental updates.</p><a class="textlink" href="https://github.com/ashleyesau/fintech-payments/blob/main/docs/data-model.md">Explore the data model ↗</a></div></article>
+<article class="arch-panel" id="panel-5" role="tabpanel" aria-labelledby="tab-5" tabindex="0"><div><div class="detail-label">06 / Explore</div><h3>Make business activity visible.</h3><p>Lightdash dashboards bring the data together, showing gross payment value, settlement, lending portfolio quality, merchant health and risk.</p><div class="tech-line">Lightdash Cloud · BigQuery · dbt marts</div></div><div class="tech-explain"><div class="detail-label">Under the hood</div><p>Lightdash queries the marts directly using read-only access. The eight dashboards and 32 charts are stored as content-as-code in the repository, linking BI metrics back to the underlying model definitions.</p><a class="textlink" href="https://github.com/ashleyesau/fintech-payments/tree/main/lightdash">Explore dashboard definitions ↗</a></div></article>
+</div><div class="support-strip"><div><strong>Across the platform:</strong> Terraform manages GCP infrastructure; Docker Compose runs local services; pytest and GitHub Actions support verification and CI.</div><a class="textlink" href="https://github.com/ashleyesau/fintech-payments/blob/main/docs/architecture.md">Full architecture ↗</a></div></div></section>
+<section class="block" id="engineering"><div class="wrap"><div class="section-head"><div><div class="kicker"><span class="num">03</span> / Engineering decisions</div><h2>Building for things to go wrong.</h2></div><p>Getting a pipeline to run is one thing. Knowing what happens when it fails, restarts or grows requires a different kind of thinking.</p></div><div class="decisions-grid"><article class="decision"><div class="decision-top"><span class="num">01 / CAPTURE</span><span class="tag">At-least-once</span></div><h3>Capture changes without losing them.</h3><p>I chose a custom CDC consumer rather than a ready-made connector such as Debezium to learn exactly how PostgreSQL's write-ahead log, logical replication slots and confirmations work. A batch is confirmed only after it has been written to storage.</p><div class="choice-note"><b>Trade-off</b>A custom consumer provides a deeper understanding, but requires more maintenance and has batch latency. An established connector would make sense in a production system.</div></article><article class="decision"><div class="decision-top"><span class="num">02 / STORAGE</span><span class="tag">Replayable</span></div><h3>Keep the raw events separate.</h3><p>Two Google Cloud Storage buckets serve different purposes. The landing bucket preserves the original changes, while Bronze holds validated, structured data. A failed downstream process can replay from landing without asking the source database to reconstruct historical changes.</p><div class="choice-note"><b>Trade-off</b>Extra storage and object reads in exchange for replayability, clearer boundaries and least-privilege access.</div></article><article class="decision"><div class="decision-top"><span class="num">03 / TABLES</span><span class="tag">Consistent reads</span></div><h3>Make a table more than a set of files.</h3><p>Apache Iceberg provides metadata and snapshot isolation on top of Parquet files. Readers can continue using committed data if a write fails midway. Fault-injection tests check recovery at several commit steps; orphan files are handled separately.</p><div class="choice-note"><b>Trade-off</b>Iceberg adds metadata and catalog complexity. A local SQLite catalog backed by GCS run markers is suitable for this single-writer project, but it is not a shared production catalog.</div></article><article class="decision"><div class="decision-top"><span class="num">04 / MODELLING</span><span class="tag">Test-gated</span></div><h3>Preserve what happened, not just what is current.</h3><p>A merchant's characteristics can change over time. The dbt model uses slowly changing dimensions (SCD Type 2) and joins transactions to the merchant state valid at the event date. Airflow runs the model layers and their tests in sequence.</p><div class="choice-note"><b>Trade-off</b>Rebuilding the full merchant attribute history costs more than tracking only the latest state, but it produces the correct historical picture.</div></article></div><div class="proof-strip"><p><strong>Verification is part of the design.</strong> The repository documents schema contracts, idempotent writes, source reconciliation, crash recovery and IAM boundaries. Tests are designed to stop processing rather than pass incorrect data onward.</p><a class="textlink" href="https://github.com/ashleyesau/fintech-payments/blob/main/docs/design-decisions.md">All decisions ↗</a></div></div></section>
+<section class="block" id="results"><div class="wrap"><div class="section-head"><div><div class="kicker"><span class="num">04</span> / Results</div><h2>What the pipeline produced.</h2></div><p>The numbers below come from the documented 1,000-merchant simulation, not a live payments business. The initial population and replacement merchants produced 1,185 onboarded merchants.</p></div><div class="results-grid"><article class="ledger"><div class="kicker">Measured run / 7 November 2026</div><h3>From source to warehouse</h3><dl><div class="data-row"><dt>Bronze events</dt><dd>8,537,090</dd></div><div class="data-row"><dt>Payment transactions</dt><dd>8,321,600</dd></div><div class="data-row"><dt>Completed payments</dt><dd>7,657,428</dd></div><div class="data-row"><dt>Gross payment value (GPV)</dt><dd>R1,051,946,625</dd></div><div class="data-row"><dt>Daily payments fact rows</dt><dd>161,500</dd></div><div class="data-row"><dt>Daily settlement fact rows</dt><dd>396,100</dd></div><div class="data-row"><dt>BigQuery table re-registration</dt><dd>23 sec</dd></div><div class="data-row"><dt>dbt marts rebuild (11 tables)</dt><dd>65 sec</dd></div></dl><div class="caption">Timings are individual measured tasks from this run, not total pipeline duration. <a href="https://github.com/ashleyesau/fintech-payments#key-results">Source figures ↗</a></div></article><article class="dash-list"><div class="kicker">Analytics layer / Lightdash</div><h3>8 dashboards, 32 charts.</h3><p style="font-size:.88rem;color:#C7D5CB">A collection of views designed around the questions a payments and lending business might ask.</p><ul><li>GPV Overview</li><li>Portfolio Quality</li><li>Settlement Reconciliation</li><li>Revenue</li><li>Merchant Health</li><li>Merchant Monthly Statement</li><li>Lending Operations</li><li>Risk and Fraud</li></ul><p class="caption">The dashboard definitions are available as code. <a class="darklink" href="https://github.com/ashleyesau/fintech-payments/tree/main/lightdash">Browse Lightdash content ↗</a></p></article></div></div></section>
+<section class="block cost-block" id="cost"><div class="wrap"><div class="section-head"><div><div class="kicker"><span class="num">05</span> / Cost &amp; performance</div><h2>Making the pipeline more efficient.</h2></div><p>Building this on a 2017 MacBook Air and within the Google Cloud free tier made cost and resource limits part of the engineering problem, rather than something to consider afterwards.</p></div><div class="perf-grid"><article class="chart-card"><div class="kicker">Airflow / unchanged landing</div><h3>Stop repeating work.</h3><div class="chart-sub">Total duration for measured DAG runs when no new events had landed.</div><div class="chart-row"><div class="bar-label"><span>Before the skip logic</span><b>95 min</b></div><div class="track"><div class="bar" style="width:100%"></div></div></div><div class="chart-row"><div class="bar-label"><span>Skip redundant Bronze read</span><b>67 min 34 sec</b></div><div class="track"><div class="bar mid" style="width:71.12%"></div></div></div><div class="chart-row"><div class="bar-label"><span>Skip redundant verification too</span><b>11 min 33 sec</b></div><div class="track"><div class="bar best" style="width:12.16%"></div></div></div><div class="savings">87.8% less time</div><p class="caption">10 and 12 November 2026, same 1,000-merchant dataset; measured single runs. The optimisation only skips work when the landing has not changed and verification conditions are met.</p></article><article class="chart-card"><div class="kicker">BigQuery / bytes billed</div><h3>Scan less data.</h3><div class="chart-sub">Comparing full-refresh baselines with steady-state incremental builds for two large dbt models.</div><div class="model"><h4>Transaction enrichment</h4><div class="model-figures"><span>Full rebuild</span><span>2,533 MB</span></div><div class="track"><div class="bar before" style="width:100%"></div></div><div class="model-figures"><span>Incremental</span><span>453 MB</span></div><div class="track"><div class="bar after" style="width:17.88%"></div></div><div class="delta">82% reduction in bytes billed</div></div><div class="model"><h4>Merchant daily gross payment value</h4><div class="model-figures"><span>Full rebuild</span><span>840 MB</span></div><div class="track"><div class="bar before" style="width:100%"></div></div><div class="model-figures"><span>Incremental</span><span>73 MB</span></div><div class="track"><div class="bar after" style="width:8.69%"></div></div><div class="delta">91% reduction in bytes billed</div></div><p class="caption">Bars are scaled within each model. Measurements are single runs, using dbt run results and BigQuery job statistics.</p></article></div><div class="cost-notes"><article><h4>Fewer cloud operations</h4><p>Month-based Iceberg partitioning reduces the number of small Parquet files and storage operations relative to daily partitions.</p></article><article><h4>Bounded memory</h4><p>A compact index and 100,000-row commit batches allow the Bronze writer to handle millions of events without materialising the whole dataset in memory.</p></article><article><h4>Measure before optimising</h4><p>Cloud Monitoring and storage request counts tracked Google Cloud Storage use. BigQuery job statistics exposed expensive queries, including the cost of data tests.</p></article></div><a class="textlink" style="margin-top:20px" href="https://github.com/ashleyesau/fintech-payments/blob/main/docs/cost-and-performance.md">Read the cost and performance analysis ↗</a></div></section>
+<section class="block" id="reflection"><div class="wrap"><div class="section-head"><div><div class="kicker"><span class="num">06</span> / Reflections</div><h2>What building it taught me.</h2></div><p>My interest in data engineering began with learning how tools connect and how data moves. This project pushed me towards understanding what the data means and the systems that make it dependable.</p></div><div class="reflection-grid"><div class="pullquote">The more I understood the business, the better I could understand what the pipeline needed to do.</div><div class="reflections"><p>I had to consider when SASSA grants are paid, how DebiCheck collections work, what overdue loan balances mean, and how changing customer behaviour might affect merchant revenue. These questions mattered just as much as the tools used to process the data.</p><p>Some early assumptions did not hold. For example, the original instant EFT completion target could not be reached using the sourced parameters. Rather than quietly changing the output to match a target, I documented the mismatch and revised the validation band.</p><p>There is more to understand, especially how the warehouse and its models behave at ten times the volume with concurrent readers. That is the next question.</p><details class="limits"><summary>Current limitations and open questions</summary><ul><li>V1 is a synthetic portfolio project, not a production payments or credit system.</li><li>Airflow is manually triggered; the simulator and CDC consumer run independently.</li><li>The full Bronze digest comparison can exceed container memory at the largest dataset size. The DAG uses a lighter event-contract and mapping check.</li><li>The documented intermittent SQLite catalog rebuild failures remain an open investigation. The writer refuses to append when the catalog is incomplete.</li><li>Production concerns such as shared catalog access, higher concurrency and automated monitoring remain areas for future work.</li></ul></details></div></div></div></section>
+<section class="block" id="stack"><div class="wrap"><div class="section-head"><div><div class="kicker"><span class="num">07</span> / Technology</div><h2>The tools behind it.</h2></div><p>The stack spans source systems, data movement, storage, data modelling, infrastructure and verification.</p></div><div class="stack"><article class="stack-item"><div class="kicker">Source &amp; capture</div><div class="chips"><span class="chip">Python 3.13</span><span class="chip">PostgreSQL 16</span><span class="chip">pgoutput</span><span class="chip">psycopg3</span><span class="chip">Pydantic v2</span><span class="chip">YAML</span></div></article><article class="stack-item"><div class="kicker">Storage &amp; table format</div><div class="chips"><span class="chip">Google Cloud Storage</span><span class="chip">Gzipped NDJSON</span><span class="chip">Apache Iceberg</span><span class="chip">PyIceberg</span><span class="chip">Apache Parquet</span><span class="chip">PyArrow</span><span class="chip">SQLAlchemy + SQLite</span></div></article><article class="stack-item"><div class="kicker">Modelling &amp; BI</div><div class="chips"><span class="chip">BigQuery</span><span class="chip">dbt-bigquery</span><span class="chip">dbt-utils</span><span class="chip">SQL</span><span class="chip">CSV seeds</span><span class="chip">Lightdash Cloud</span></div></article><article class="stack-item"><div class="kicker">Orchestration &amp; runtime</div><div class="chips"><span class="chip">Apache Airflow 2.9.3</span><span class="chip">LocalExecutor</span><span class="chip">Docker</span><span class="chip">Docker Compose</span></div></article><article class="stack-item"><div class="kicker">Infrastructure</div><div class="chips"><span class="chip">Google Cloud Platform</span><span class="chip">Terraform</span><span class="chip">IAM</span><span class="chip">Cloud Monitoring</span></div></article><article class="stack-item"><div class="kicker">Quality &amp; delivery</div><div class="chips"><span class="chip">pytest</span><span class="chip">GitHub Actions</span><span class="chip">dbt tests</span></div></article></div></div></section>
+<section class="read-more" id="deep-dives"><div class="wrap"><div class="section-head"><div><div class="kicker">08 / Explore further</div><h2>Take a closer look.</h2></div><p>The full source code, technical documentation and operational instructions are available in the repository. Each deep dive goes beyond this overview into how the system is implemented.</p></div><div class="doc-grid"><a class="doc" href="https://github.com/ashleyesau/fintech-payments/blob/main/docs/architecture.md"><b>Architecture <span>↗</span></b><small>Components, interfaces and data flow.</small></a><a class="doc" href="https://github.com/ashleyesau/fintech-payments/blob/main/docs/data-model.md"><b>Data model <span>↗</span></b><small>Five event streams, table grains and lineage.</small></a><a class="doc" href="https://github.com/ashleyesau/fintech-payments/blob/main/docs/design-decisions.md"><b>Design decisions <span>↗</span></b><small>Alternatives considered and trade-offs.</small></a><a class="doc" href="https://github.com/ashleyesau/fintech-payments/blob/main/docs/orchestration.md"><b>Orchestration <span>↗</span></b><small>Airflow tasks, failures and scheduling.</small></a><a class="doc" href="https://github.com/ashleyesau/fintech-payments/blob/main/docs/cost-and-performance.md"><b>Cost &amp; performance <span>↗</span></b><small>Measured timings, cloud costs and optimisations.</small></a><a class="doc" href="https://github.com/ashleyesau/fintech-payments/blob/main/docs/runbook.md"><b>Runbook <span>↗</span></b><small>How to run, test and operate the pipeline.</small></a></div><a class="button" href="https://github.com/ashleyesau/fintech-payments">View the full repository <span aria-hidden="true">↗</span></a></div></section>
+</main><footer><div class="wrap footer-row"><span>Designed and built by Ashley Esau · Fintech Payments</span><div class="footer-links"><a href="https://github.com/ashleyesau/Ashley-Esau">Other portfolio projects ↗</a><a href="#top">Back to top ↑</a></div></div></footer>
+<script>
+(function(){'use strict';const tabs=[...document.querySelectorAll('.flow-tab')],panels=[...document.querySelectorAll('.arch-panel')];function select(i,focus){tabs.forEach((t,j)=>{t.setAttribute('aria-selected',String(i===j));t.tabIndex=i===j?0:-1;panels[j].hidden=i!==j});if(focus)tabs[i].focus()}tabs.forEach((t,i)=>{t.addEventListener('click',()=>select(i,false));t.addEventListener('keydown',e=>{let next;if(e.key==='ArrowRight'||e.key==='ArrowDown')next=(i+1)%tabs.length;else if(e.key==='ArrowLeft'||e.key==='ArrowUp')next=(i+tabs.length-1)%tabs.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=tabs.length-1;else return;e.preventDefault();select(next,true)})});select(0,false);const menu=document.querySelector('.nav-toggle'),nav=document.querySelector('.navlinks');function closeMenu(){nav.classList.remove('open');menu.setAttribute('aria-expanded','false')}menu.addEventListener('click',()=>{const open=nav.classList.toggle('open');menu.setAttribute('aria-expanded',String(open))});nav.querySelectorAll('a').forEach(a=>a.addEventListener('click',closeMenu));document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});})();
+</script>
+</body></html>
